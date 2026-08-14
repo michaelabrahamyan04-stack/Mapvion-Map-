@@ -1,0 +1,2123 @@
+/* ==========================================================================
+   MAPVION — style.css
+   A modern, animated interface for the Leaflet map.
+   --------------------------------------------------------------------------
+   Table of contents:
+     1. Design tokens (CSS variables, light & dark themes)
+     2. Base / reset
+     3. Top bar (logo, search, tools) + entrance animation
+     4. Search results dropdown
+     5. Map style picker (layers panel)
+     6. Leaflet overrides (zoom control, attribution, popups, markers)
+     7. Toasts (notifications)
+     8. Add-marker dialog
+     9. Splash intro (loading screen)
+    10. Animations & shared bits
+    11. Responsive layout
+    12. Reduced motion
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. Design tokens
+-------------------------------------------------------------------------- */
+:root {
+  /* Brand — purple & blue */
+  --accent: #6d5df6;
+  --accent-2: #a855f7;
+  --accent-soft: rgba(109, 93, 246, 0.22);
+
+  /* Surfaces */
+  --topbar-bg: rgba(255, 255, 255, 0.86);
+  --surface: #ffffff;
+  --field-bg: #f1f4f9;
+  --border: #e3e8f0;
+
+  /* Text */
+  --text: #1c2333;
+  --text-muted: #6b7280;
+
+  /* Effects */
+  --shadow: 0 8px 30px rgba(17, 24, 39, 0.12);
+  --shadow-sm: 0 2px 10px rgba(17, 24, 39, 0.08);
+
+  /* Feedback */
+  --toast-bg: #1c2333;
+  --toast-text: #ffffff;
+  --success: #16a34a;
+  --danger: #dc2626;
+
+  /* Behind-the-map color (visible while tiles load / at the edges) */
+  --loading-bg: #eef0fb;
+  --map-bg: #e3e0fb;
+
+  --radius-lg: 16px;
+  --radius-md: 12px;
+  --radius-sm: 10px;
+}
+
+[data-theme="dark"] {
+  --accent: #8b7cf8;
+  --accent-2: #c084fc;
+  --accent-soft: rgba(139, 124, 248, 0.28);
+
+  --topbar-bg: rgba(19, 24, 34, 0.86);
+  --surface: #1c2230;
+  --field-bg: #141926;
+  --border: #2a3346;
+
+  --text: #e8ecf5;
+  --text-muted: #8b93a7;
+
+  --shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
+  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.3);
+
+  --toast-bg: #2a3346;
+  --toast-text: #e8ecf5;
+
+  --loading-bg: #12102a;
+  --map-bg: #161130;
+}
+
+/* --------------------------------------------------------------------------
+   2. Base / reset
+-------------------------------------------------------------------------- */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+/* The `hidden` attribute must always win over any display rule below */
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  background: var(--loading-bg);
+  color: var(--text);
+  overflow: hidden; /* the map fills the screen — no page scrolling */
+  -webkit-font-smoothing: antialiased;
+}
+
+/* The map fills the whole viewport, underneath the floating UI */
+#map {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background: var(--map-bg);
+  /* Starts invisible; fades in with a soft zoom once the app is ready */
+  opacity: 0;
+  will-change: opacity, transform;
+}
+
+/* The map gently fades in (with a subtle zoom) as the splash dissolves */
+body.app-ready #map {
+  animation: mapReveal 1.3s cubic-bezier(0.25, 0.75, 0.35, 1) 0.05s both;
+}
+
+@keyframes mapReveal {
+  from {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.icon {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+}
+
+/* --------------------------------------------------------------------------
+   3. Top bar
+-------------------------------------------------------------------------- */
+.topbar {
+  position: fixed;
+  top: 14px;
+  left: 14px;
+  right: 14px;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  background: var(--topbar-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  /* Hidden until the app is ready, then it slides in */
+  opacity: 0;
+}
+
+body.app-ready .topbar {
+  animation: topbarIn 0.6s cubic-bezier(0.2, 0.9, 0.25, 1) 0.15s both;
+}
+
+@keyframes topbarIn {
+  from {
+    opacity: 0;
+    transform: translateY(-20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.brand-logo {
+  width: 30px;
+  height: 30px;
+  display: block;
+  animation: brandPulse 3s ease-in-out infinite;
+}
+
+@keyframes brandPulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+.brand-name {
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  background: linear-gradient(120deg, var(--accent), var(--accent-2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* --- Search --- */
+.search {
+  flex: 1;
+  max-width: 560px;
+  margin: 0 auto;
+  position: relative;
+}
+
+.search-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 8px 0 12px;
+  background: var(--field-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.search-box:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  color: var(--text);
+}
+
+#search-input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14.5px;
+}
+
+#search-input::placeholder {
+  color: var(--text-muted);
+}
+
+.search-clear {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
+}
+
+.search-clear:hover {
+  background: var(--border);
+  color: var(--text);
+  transform: rotate(90deg);
+}
+
+/* --- Tool buttons (locate, marker, layers) --- */
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.action-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  transition: background-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.action-btn:hover {
+  background: var(--field-bg);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-sm);
+}
+
+.action-btn:active {
+  transform: scale(0.92);
+}
+
+/* Active state — e.g. "add marker" mode or locating in progress */
+.action-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+  box-shadow: 0 4px 14px var(--accent-soft);
+}
+
+/* The locate icon spins while a position fix is being requested */
+.action-btn.locating .icon {
+  animation: spin 0.9s linear infinite;
+}
+
+/* --------------------------------------------------------------------------
+   4. Search results dropdown
+-------------------------------------------------------------------------- */
+.search-results {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  max-height: 330px;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+
+.search-results li {
+  padding: 10px 12px;
+  border-radius: 9px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transition: background-color 0.12s ease;
+  /* Staggered slide-in for each result */
+  animation: fadeSlideIn 0.3s ease both;
+}
+
+.search-results li:nth-child(2) { animation-delay: 0.04s; }
+.search-results li:nth-child(3) { animation-delay: 0.08s; }
+.search-results li:nth-child(4) { animation-delay: 0.12s; }
+.search-results li:nth-child(5) { animation-delay: 0.16s; }
+.search-results li:nth-child(6) { animation-delay: 0.2s; }
+
+.search-results li:hover,
+.search-results li.selected {
+  background: var(--field-bg);
+}
+
+.search-results li:hover .sr-title {
+  color: var(--accent);
+}
+
+.sr-title {
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color 0.15s ease;
+}
+
+.sr-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sr-empty {
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 13px;
+  cursor: default;
+  animation: none;
+}
+
+/* --------------------------------------------------------------------------
+   5. Map style picker (layers panel)
+-------------------------------------------------------------------------- */
+.layers-wrap {
+  position: relative;
+}
+
+.layers-panel {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: 250px;
+  padding: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  animation: panelIn 0.18s ease both;
+}
+
+@keyframes panelIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.layers-panel-title {
+  padding: 6px 10px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.layer-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.layer-option:hover {
+  background: var(--field-bg);
+}
+
+.layer-option.selected {
+  background: var(--field-bg);
+}
+
+.layer-swatch {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+}
+
+.layer-swatch--voyager {
+  background: linear-gradient(135deg, #8ed0ff 0%, #bfe6ff 45%, #f6f1c9 70%, #b9e7c2 100%);
+}
+
+.layer-swatch--satellite {
+  background: linear-gradient(135deg, #123c63 0%, #2f6b4f 45%, #7a5c3e 75%, #3d5a46 100%);
+}
+
+.layer-swatch--dark {
+  background: linear-gradient(135deg, #10131f 0%, #1c2230 50%, #2a3350 100%);
+}
+
+.layer-swatch--nebula {
+  background: linear-gradient(135deg, #1e1b4b 0%, #4c1d95 50%, #7c3aed 100%);
+}
+
+.layer-info {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+
+.layer-name {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.layer-desc {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.layer-check {
+  width: 17px;
+  height: 17px;
+  color: var(--accent);
+  opacity: 0;
+  transform: scale(0.4);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.layer-option.selected .layer-check {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* --------------------------------------------------------------------------
+   6. Leaflet overrides
+-------------------------------------------------------------------------- */
+/* --- Zoom control: rounded pill, theme-aware --- */
+.leaflet-control-zoom {
+  border: none !important;
+  border-radius: var(--radius-md) !important;
+  box-shadow: var(--shadow-sm) !important;
+  overflow: hidden;
+  /* Fades in shortly after the intro splash */
+  opacity: 0;
+}
+
+body.app-ready .leaflet-control-zoom {
+  animation: fadeSlideIn 0.5s ease 0.55s both;
+}
+
+/* --- Nebula style: dark tiles tinted purple for a night-sky look --- */
+#map[data-map-style="nebula"] .leaflet-tile-pane {
+  filter: sepia(0.55) hue-rotate(255deg) saturate(2) brightness(1.12) contrast(1.05);
+}
+
+/* --- City lights overlay (dark / nebula styles): NASA Black Marble tiles
+       blend with the base map using "screen", so only the glowing lights
+       show through while the dark map stays visible underneath --- */
+.leaflet-cityLights-pane {
+  z-index: 250; /* above the base tiles (200), below overlays (400) */
+  mix-blend-mode: screen;
+}
+
+/* Smooth color shift when switching between map styles */
+.leaflet-tile-pane {
+  transition: filter 0.6s ease;
+}
+
+.leaflet-control-zoom a {
+  width: 38px !important;
+  height: 38px !important;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  color: var(--text) !important;
+  background: var(--surface) !important;
+  border-bottom: 1px solid var(--border) !important;
+  background-image: none !important;
+  font-size: 0; /* hide Leaflet's built-in + / − text — we draw our own below */
+  transition: background-color 0.15s ease;
+}
+
+.leaflet-control-zoom a:last-child {
+  border-bottom: none !important;
+}
+
+.leaflet-control-zoom a:hover {
+  background: var(--field-bg) !important;
+}
+
+.leaflet-control-zoom a.leaflet-disabled {
+  color: var(--text-muted) !important;
+}
+
+.leaflet-control-zoom-in::before {
+  content: "+";
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.leaflet-control-zoom-out::before {
+  content: "−";
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+/* --- Attribution --- */
+.leaflet-control-attribution {
+  background: var(--topbar-bg) !important;
+  color: var(--text-muted) !important;
+  font-size: 10.5px !important;
+  padding: 2px 6px;
+  border-radius: 8px 0 0 0;
+}
+
+.leaflet-control-attribution a {
+  color: var(--text-muted) !important;
+}
+
+/* --- Popups --- */
+.leaflet-popup-content-wrapper {
+  background: var(--surface) !important;
+  color: var(--text) !important;
+  border-radius: 14px !important;
+  box-shadow: var(--shadow) !important;
+  border-top: 3px solid var(--accent);
+  animation: popIn 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.15);
+}
+
+.leaflet-popup-tip {
+  background: var(--surface) !important;
+}
+
+.leaflet-container a.leaflet-popup-close-button {
+  color: var(--text-muted) !important;
+}
+
+.leaflet-popup-content {
+  margin: 14px 18px !important;
+  font-family: inherit;
+}
+
+.mv-popup {
+  min-width: 190px;
+}
+
+.mv-popup-title {
+  font-size: 15px;
+  font-weight: 700;
+  margin-bottom: 3px;
+  padding-right: 8px; /* keep clear of the close button */
+}
+
+.mv-popup-coords {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.mv-popup-meta {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.mv-popup-remove {
+  margin-top: 10px;
+  padding: 7px 12px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--danger);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.mv-popup-remove:hover {
+  background: rgba(220, 38, 38, 0.1);
+}
+
+/* --- Marker icons (drawn with CSS, no external images) --- */
+.mv-pin {
+  position: relative;
+  width: 30px;
+  height: 40px;
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%3E%3Cdefs%3E%3ClinearGradient%20id='g'%20x1='0'%20y1='0'%20x2='1'%20y2='1'%3E%3Cstop%20offset='0'%20stop-color='%236d5df6'/%3E%3Cstop%20offset='1'%20stop-color='%23a855f7'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath%20fill='url(%23g)'%20d='M12%202C8.1%202%205%205.1%205%209c0%205.2%207%2013%207%2013s7-7.8%207-13c0-3.9-3.1-7-7-7zm0%209.5A2.5%202.5%200%201%201%2012%206.5a2.5%202.5%200%200%201%200%205z'/%3E%3C/svg%3E");
+  background-size: contain;
+  background-position: center bottom;
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 2px 3px rgba(15, 23, 42, 0.35));
+  /* Pins drop in with a bounce */
+  animation: pinDrop 0.5s cubic-bezier(0.22, 1.4, 0.36, 1) both;
+}
+
+@keyframes pinDrop {
+  0% {
+    transform: translateY(-28px) scale(0.7);
+    opacity: 0;
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+/* Soft pulse ring shown briefly when a pin appears */
+.pin-pulse {
+  position: absolute;
+  left: 50%;
+  bottom: 5px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  transform: translate(-50%, 50%) scale(0.35);
+  opacity: 0;
+  animation: pinPulse 1.4s ease-out 0.1s 1;
+  pointer-events: none;
+}
+
+/* Blue "you are here" dot with a living pulse halo */
+.mv-user-dot {
+  position: relative;
+  width: 18px;
+  height: 18px;
+  background: #6d5df6;
+  border: 3px solid #ffffff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px rgba(109, 93, 246, 0.35), 0 2px 4px rgba(0, 0, 0, 0.3);
+  animation: pinDrop 0.5s cubic-bezier(0.22, 1.4, 0.36, 1) both;
+}
+
+.mv-user-dot::before {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+  background: rgba(109, 93, 246, 0.35);
+  animation: userPulse 2.2s ease-out infinite;
+  pointer-events: none;
+}
+
+@keyframes userPulse {
+  0% {
+    transform: scale(0.5);
+    opacity: 0.8;
+  }
+  100% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   7. Toasts (notifications)
+-------------------------------------------------------------------------- */
+.toasts {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  z-index: 1350;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: min(92vw, 440px);
+  pointer-events: none;
+}
+
+.toast {
+  max-width: 100%;
+  padding: 11px 18px;
+  background: var(--toast-bg);
+  color: var(--toast-text);
+  font-size: 14px;
+  line-height: 1.4;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow);
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.toast--visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.toast--info {
+  border-left: 3px solid var(--accent);
+}
+
+.toast--success {
+  border-left: 3px solid var(--success);
+}
+
+.toast--error {
+  border-left: 3px solid var(--danger);
+}
+
+/* --------------------------------------------------------------------------
+   8. Add-marker dialog
+-------------------------------------------------------------------------- */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(10, 14, 24, 0.45);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  animation: fadeIn 0.18s ease;
+}
+
+.modal {
+  width: min(92vw, 380px);
+  padding: 22px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+  animation: popIn 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.15);
+}
+
+.modal-title {
+  font-size: 18px;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+.modal-subtitle {
+  font-size: 13.5px;
+  color: var(--text-muted);
+  margin-bottom: 14px;
+}
+
+.modal-input {
+  width: 100%;
+  padding: 11px 13px;
+  font: inherit;
+  font-size: 14.5px;
+  color: var(--text);
+  background: var(--field-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.modal-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.modal-coords {
+  margin-top: 8px;
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--text-muted);
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.btn {
+  padding: 10px 16px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: filter 0.15s ease, transform 0.05s ease;
+}
+
+.btn:active {
+  transform: scale(0.97);
+}
+
+.btn--primary {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.btn--primary:hover {
+  filter: brightness(1.08);
+}
+
+.btn--ghost {
+  background: var(--field-bg);
+  color: var(--text);
+}
+
+.btn--ghost:hover {
+  filter: brightness(0.97);
+}
+
+/* --------------------------------------------------------------------------
+   9. Splash intro (loading screen)
+-------------------------------------------------------------------------- */
+.loading {
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: var(--loading-bg);
+  overflow: hidden;
+  transition: opacity 0.45s ease, visibility 0.45s ease;
+}
+
+/* Fallback in case the entrance animation class never arrives */
+.loading.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* When the app is ready, the splash dissolves away to reveal the map */
+body.app-ready .loading {
+  animation: splashExit 0.95s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+@keyframes splashExit {
+  to {
+    opacity: 0;
+    transform: scale(1.04);
+    visibility: hidden;
+  }
+}
+
+/* Drifting colour blobs behind the logo */
+.splash-bg {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.splash-blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(70px);
+  opacity: 0.5;
+  will-change: transform;
+}
+
+.splash-blob--1 {
+  width: 420px;
+  height: 420px;
+  left: 8%;
+  top: -120px;
+  background: #6d5df6;
+  animation: blobDrift 9s ease-in-out infinite alternate;
+}
+
+.splash-blob--2 {
+  width: 380px;
+  height: 380px;
+  right: 6%;
+  bottom: -110px;
+  background: #a855f7;
+  animation: blobDrift 11s ease-in-out infinite alternate-reverse;
+}
+
+.splash-blob--3 {
+  width: 300px;
+  height: 300px;
+  left: 52%;
+  top: 58%;
+  background: #8b5cf6;
+  opacity: 0.3;
+  animation: blobDrift 13s ease-in-out infinite alternate;
+}
+
+@keyframes blobDrift {
+  from {
+    transform: translate(0, 0) scale(1);
+  }
+  to {
+    transform: translate(60px, 40px) scale(1.15);
+  }
+}
+
+/* Logo with spinning rings */
+.splash-logo {
+  position: relative;
+  width: 104px;
+  height: 104px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: logoPop 0.6s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+@keyframes logoPop {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.loading-logo {
+  width: 72px;
+  height: 72px;
+  animation: logoFloat 2s ease-in-out infinite;
+}
+
+.splash-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  border-top-color: var(--accent);
+  border-right-color: var(--accent);
+  animation: spin 1.1s linear infinite;
+}
+
+.splash-ring::after {
+  content: "";
+  position: absolute;
+  inset: -14px;
+  border-radius: 50%;
+  border: 1.5px dashed var(--accent);
+  opacity: 0.35;
+  animation: spin 16s linear infinite reverse;
+}
+
+/* Wordmark + welcome + subtitle */
+.loading-text {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.45em;
+  text-indent: 0.45em;
+  color: var(--text-muted);
+  animation: fadeUp 0.7s ease 0.1s both;
+}
+
+/* Translated "Welcome :)" — the hero of the splash once a language is chosen */
+.loading-welcome {
+  font-size: 27px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  background: linear-gradient(120deg, var(--accent), var(--accent-2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: welcomePop 0.6s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+@keyframes welcomePop {
+  from {
+    opacity: 0;
+    transform: scale(0.6) translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.loading-sub {
+  font-size: 13px;
+  color: var(--text-muted);
+  letter-spacing: 0.05em;
+  animation: fadeUp 0.7s ease 0.25s both;
+}
+
+.dots span {
+  animation: dotBlink 1.2s infinite;
+}
+
+.dots span:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.dots span:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes dotBlink {
+  0%,
+  100% {
+    opacity: 0.2;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* Indeterminate progress bar */
+.loading-bar {
+  width: 200px;
+  height: 4px;
+  margin-top: 14px;
+  border-radius: 99px;
+  background: var(--border);
+  overflow: hidden;
+  animation: fadeUp 0.7s ease 0.4s both;
+}
+
+.loading-bar span {
+  display: block;
+  height: 100%;
+  width: 40%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  animation: barSlide 1.2s ease-in-out infinite;
+}
+
+@keyframes barSlide {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(290%);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   10. Animations & shared bits
+-------------------------------------------------------------------------- */
+.spinner {
+  display: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
+.spinner.show {
+  display: inline-block;
+}
+
+.spinner--large {
+  display: inline-block;
+  width: 28px;
+  height: 28px;
+  border-width: 3px;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes pinPulse {
+  0% {
+    transform: translate(-50%, 50%) scale(0.35);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate(-50%, 50%) scale(1.5);
+    opacity: 0;
+  }
+}
+
+@keyframes logoFloat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fadeSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes popIn {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   11. Navigation / directions panel
+-------------------------------------------------------------------------- */
+.directions {
+  position: fixed;
+  top: 86px;
+  left: 14px;
+  z-index: 900;
+  width: min(92vw, 340px);
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  animation: panelIn 0.22s ease both;
+}
+
+.directions-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.directions-title {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.directions-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.directions-close:hover {
+  background: var(--border);
+  color: var(--text);
+}
+
+.dir-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dir-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dir-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  padding: 0 10px;
+  background: var(--field-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.dir-input-wrap:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.dir-input-wrap input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+
+.dir-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.dir-dot--start {
+  background: #16a34a;
+}
+
+.dir-dot--end {
+  background: #dc2626;
+}
+
+.dir-me {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.dir-me:hover {
+  background: var(--border);
+  color: var(--accent);
+}
+
+.dir-swap {
+  display: flex;
+  justify-content: center;
+}
+
+.dir-swap button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: transform 0.25s ease, color 0.15s ease;
+}
+
+.dir-swap button:hover {
+  color: var(--accent);
+  transform: rotate(180deg);
+}
+
+/* Inline place results inside the panel */
+.dir-results {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 5;
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+
+.dir-results li {
+  padding: 9px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transition: background-color 0.12s ease;
+}
+
+.dir-results li:hover,
+.dir-results li.selected {
+  background: var(--field-bg);
+}
+
+.dir-results .sr-title {
+  font-size: 13.5px;
+}
+
+.dir-empty {
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  cursor: default;
+}
+
+.dir-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+#btn-route {
+  flex: 1;
+}
+
+/* Invalid field (missing or unpicked point) — red ring + shake */
+.dir-input-wrap.invalid {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.18);
+  animation: shake 0.35s ease;
+}
+
+.dir-error {
+  margin-top: 10px;
+  padding: 9px 12px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--danger);
+  background: rgba(220, 38, 38, 0.1);
+  border: 1px solid rgba(220, 38, 38, 0.35);
+  border-radius: 9px;
+  animation: fadeSlideIn 0.2s ease both;
+}
+
+@keyframes shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-5px);
+  }
+  40% {
+    transform: translateX(5px);
+  }
+  60% {
+    transform: translateX(-3px);
+  }
+  80% {
+    transform: translateX(3px);
+  }
+}
+
+/* Route summary card (time + distance) */
+.route-summary {
+  margin-top: 12px;
+  padding: 12px 14px;
+  background: var(--field-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: fadeSlideIn 0.3s ease both;
+}
+
+.route-time {
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--accent);
+}
+
+.route-distance {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.directions-hint {
+  margin-top: 10px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+/* Animated route line (marching dashes) */
+.route-line {
+  stroke-dasharray: 12 10;
+  animation: routeFlow 1.1s linear infinite;
+}
+
+@keyframes routeFlow {
+  to {
+    stroke-dashoffset: -22;
+  }
+}
+
+/* Start / destination dots */
+.mv-route-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 3px solid #ffffff;
+  animation: pinDrop 0.4s cubic-bezier(0.22, 1.4, 0.36, 1) both;
+}
+
+.mv-route-dot--start {
+  background: #16a34a;
+  box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.35);
+}
+
+.mv-route-dot--end {
+  background: #dc2626;
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.35);
+}
+
+/* --------------------------------------------------------------------------
+   12. Language picker (multilingual welcome)
+-------------------------------------------------------------------------- */
+.lang-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 1600;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: var(--loading-bg);
+  overflow: hidden;
+  animation: fadeIn 0.3s ease both;
+}
+
+/* When a language is chosen, the whole screen zooms away like a door opening */
+.lang-screen.leaving {
+  animation: langExit 0.5s cubic-bezier(0.6, 0.05, 0.3, 1) both;
+  pointer-events: none;
+}
+
+@keyframes langExit {
+  to {
+    opacity: 0;
+    transform: scale(1.14);
+  }
+}
+
+.lang-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-top: 30px;
+  z-index: 1;
+}
+
+.lang-logo {
+  width: 56px;
+  height: 56px;
+  animation: logoPop 0.6s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+.lang-title {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: 0.32em;
+  text-indent: 0.32em;
+  background: linear-gradient(120deg, var(--accent), var(--accent-2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: fadeUp 0.6s ease 0.1s both;
+}
+
+.lang-tagline {
+  font-size: 13px;
+  color: var(--text-muted);
+  animation: fadeUp 0.6s ease 0.2s both;
+}
+
+/* Language search filter */
+.lang-filter {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(92vw, 420px);
+  height: 44px;
+  margin: 18px 0 12px;
+  padding: 0 12px;
+  background: var(--field-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+  animation: fadeUp 0.6s ease 0.25s both;
+  z-index: 1;
+}
+
+.lang-filter:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  color: var(--text);
+}
+
+.lang-filter input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14.5px;
+}
+
+.lang-filter input::placeholder {
+  color: var(--text-muted);
+}
+
+/* Scrollable grid of languages */
+.lang-list-wrap {
+  width: min(94vw, 780px);
+  max-height: 46vh;
+  overflow-y: auto;
+  padding: 4px 6px 18px;
+  z-index: 1;
+}
+
+.lang-list {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 8px;
+}
+
+.lang-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: var(--radius-md);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+  /* Each language cascades in after the one before it */
+  animation: langIn 0.4s ease both;
+}
+
+.lang-option:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+  box-shadow: var(--shadow-sm);
+  background: var(--field-bg);
+}
+
+.lang-option:active {
+  transform: scale(0.97);
+}
+
+.lang-flag {
+  font-size: 22px;
+  line-height: 1;
+  transition: transform 0.2s ease;
+}
+
+.lang-option:hover .lang-flag {
+  transform: scale(1.2) rotate(-6deg);
+}
+
+.lang-names {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.lang-native {
+  font-weight: 600;
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lang-eng {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lang-empty {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 24px 0;
+  color: var(--text-muted);
+  font-size: 13.5px;
+}
+
+.lang-skip {
+  margin-top: auto;
+  padding: 14px 20px 22px;
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  transition: color 0.15s ease;
+  z-index: 1;
+  animation: fadeUp 0.6s ease 0.4s both;
+}
+
+.lang-skip:hover {
+  color: var(--accent);
+}
+
+@keyframes langIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   13. Settings drawer
+-------------------------------------------------------------------------- */
+.settings-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  background: rgba(10, 14, 24, 0.45);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.settings-backdrop.open {
+  opacity: 1;
+}
+
+.settings {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1310;
+  width: min(94vw, 400px);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  color: var(--text);
+  border-left: 1px solid var(--border);
+  box-shadow: -12px 0 40px rgba(0, 0, 0, 0.25);
+  transform: translateX(105%);
+  transition: transform 0.38s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+.settings.open {
+  transform: translateX(0);
+}
+
+.settings-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.settings-title {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.settings-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, transform 0.25s ease;
+}
+
+.settings-close:hover {
+  background: var(--border);
+  color: var(--text);
+  transform: rotate(90deg);
+}
+
+.settings-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px 20px 24px;
+}
+
+.settings-section {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.settings-section:last-child {
+  border-bottom: none;
+}
+
+.settings-section h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  margin-bottom: 10px;
+}
+
+/* Settings section headings use real SVG icons instead of emoji */
+.settings-section h3 .section-icon {
+  width: 16px;
+  height: 16px;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+/* --- Language (change anytime) --- */
+.settings-lang-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--field-bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.settings-lang-btn:hover {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.settings-lang-btn .chevron {
+  margin-left: auto;
+  transition: transform 0.25s ease;
+}
+
+.settings-lang-btn.open .chevron {
+  transform: rotate(180deg);
+}
+
+.settings-lang-list {
+  margin-top: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  animation: fadeSlideIn 0.25s ease both;
+}
+
+.settings-lang-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 10px;
+  background: var(--field-bg);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+.settings-lang-filter input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+}
+
+.settings-lang-options {
+  list-style: none;
+  max-height: 230px;
+  overflow-y: auto;
+}
+
+.settings-lang-options li {
+  animation: fadeSlideIn 0.25s ease both;
+}
+
+.settings-lang-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.settings-lang-option:hover {
+  background: var(--field-bg);
+}
+
+.settings-lang-option.selected {
+  background: var(--field-bg);
+  font-weight: 600;
+}
+
+.settings-lang-check {
+  margin-left: auto;
+  width: 16px;
+  height: 16px;
+  color: var(--accent);
+  opacity: 0;
+  transform: scale(0.5);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.settings-lang-option.selected .settings-lang-check {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* --- Map style rows --- */
+.settings-styles {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* --- Preference switches --- */
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 2px;
+  cursor: pointer;
+}
+
+.setting-label {
+  font-size: 14px;
+}
+
+.switch-input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.switch {
+  position: relative;
+  width: 46px;
+  height: 26px;
+  border-radius: 99px;
+  background: var(--border);
+  flex-shrink: 0;
+  transition: background-color 0.2s ease;
+}
+
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+.switch-input:checked + .switch {
+  background: var(--accent);
+}
+
+.switch-input:checked + .switch::after {
+  transform: translateX(20px);
+}
+
+.switch-input:focus-visible + .switch {
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/* --- Danger zone --- */
+.btn--danger {
+  background: rgba(220, 38, 38, 0.12);
+  color: var(--danger);
+  border: 1px solid rgba(220, 38, 38, 0.35);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.btn--danger:hover {
+  background: rgba(220, 38, 38, 0.2);
+}
+
+.btn--danger.armed {
+  background: var(--danger);
+  color: #ffffff;
+}
+
+/* --- About --- */
+.settings-about p {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+/* The gear spins playfully on hover */
+#btn-settings .icon {
+  transition: transform 0.45s ease;
+}
+
+#btn-settings:hover .icon {
+  transform: rotate(90deg);
+}
+
+/* Global "reduce motion" override (Settings → Preferences) */
+html.reduce-motion *,
+html.reduce-motion *::before,
+html.reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+/* --------------------------------------------------------------------------
+   14. Responsive layout
+-------------------------------------------------------------------------- */
+@media (max-width: 720px) {
+  .topbar {
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 10px;
+  }
+
+  /* Search moves to its own full-width row below the brand + tools */
+  .search {
+    order: 3;
+    flex-basis: 100%;
+    max-width: none;
+    margin: 0;
+  }
+
+  .actions {
+    margin-left: auto;
+  }
+
+  .brand-name {
+    font-size: 17px;
+  }
+
+  .leaflet-control-zoom a {
+    width: 34px !important;
+    height: 34px !important;
+  }
+
+  .toasts {
+    bottom: 20px;
+  }
+
+  /* Directions panel sits below the taller two-row top bar on mobile */
+  .directions {
+    top: 136px;
+    left: 10px;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   15. Reduced motion
+-------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

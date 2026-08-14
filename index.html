@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MAPVION — Explore the world</title>
+  <meta name="description" content="MAPVION is a free, open-source interactive web map for exploring places around the world." />
+  <link rel="icon" type="image/svg+xml" href="assets/logo/mapvion-logo.svg" />
+
+  <!-- Leaflet: the map engine -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+  <!-- MAPVION styles -->
+  <link rel="stylesheet" href="style.css" />
+
+  <!-- Set the theme before the page paints to avoid a flash of the wrong colors -->
+  <script>
+    (function () {
+      try {
+        var style = localStorage.getItem('mapvion.style');
+        var legacy = localStorage.getItem('mapvion.theme'); // pre-v1.1 key
+        var dark = style === 'dark' || (!style && legacy === 'dark');
+        if (!dark && !style && !legacy) {
+          dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        }
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      } catch (error) {
+        document.documentElement.dataset.theme = 'light';
+      }
+    })();
+  </script>
+</head>
+<body>
+
+  <!-- ========== Language picker (shown on first visit) ========== -->
+  <div id="lang-screen" class="lang-screen" hidden>
+    <div class="splash-bg" aria-hidden="true">
+      <span class="splash-blob splash-blob--1"></span>
+      <span class="splash-blob splash-blob--2"></span>
+      <span class="splash-blob splash-blob--3"></span>
+    </div>
+    <header class="lang-header">
+      <img class="lang-logo" src="assets/logo/mapvion-logo.svg" alt="MAPVION logo" width="56" height="56" />
+      <h1 class="lang-title">MAPVION</h1>
+      <p class="lang-tagline">Choose your language</p>
+    </header>
+    <div class="lang-filter">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="11" cy="11" r="8"></circle>
+        <path d="m21 21-4.3-4.3"></path>
+      </svg>
+      <input id="lang-search" type="text" placeholder="Search languages…" autocomplete="off" spellcheck="false" aria-label="Search languages" />
+    </div>
+    <div class="lang-list-wrap">
+      <ul id="lang-list" class="lang-list" role="listbox" aria-label="Languages"></ul>
+    </div>
+    <button id="lang-skip" class="lang-skip" type="button">Continue in English</button>
+  </div>
+
+  <!-- ========== Floating top bar: logo · search · tools ========== -->
+  <header class="topbar">
+    <div class="brand">
+      <img class="brand-logo" src="assets/logo/mapvion-logo.svg" alt="MAPVION logo" width="30" height="30" />
+      <span class="brand-name">MAPVION</span>
+    </div>
+
+    <div class="search" id="search">
+      <div class="search-box">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"></circle>
+          <path d="m21 21-4.3-4.3"></path>
+        </svg>
+        <input id="search-input" type="text" placeholder="Search for a place…" autocomplete="off" spellcheck="false" aria-label="Search for a place" />
+        <span id="search-spinner" class="spinner" aria-hidden="true"></span>
+        <button id="search-clear" class="search-clear" type="button" title="Clear search" aria-label="Clear search" hidden>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M18 6 6 18"></path>
+            <path d="m6 6 12 12"></path>
+          </svg>
+        </button>
+      </div>
+      <ul id="search-results" class="search-results" role="listbox" aria-label="Search results" hidden></ul>
+    </div>
+
+    <nav class="actions" aria-label="Map tools">
+      <button id="btn-locate" class="action-btn" type="button" title="Show my location" aria-label="Show my current location">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"></circle>
+          <circle cx="12" cy="12" r="6"></circle>
+          <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"></circle>
+        </svg>
+      </button>
+      <button id="btn-marker" class="action-btn" type="button" title="Add a marker" aria-label="Add a marker">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"></path>
+          <path d="M12 7v6"></path>
+          <path d="M9 10h6"></path>
+        </svg>
+      </button>
+      <button id="btn-nav" class="action-btn" type="button" title="Directions" aria-label="Get directions">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+          <polygon points="3 11 22 2 13 21 11 13 3 11"></polygon>
+        </svg>
+      </button>
+      <div class="layers-wrap">
+        <button id="btn-layers" class="action-btn" type="button" title="Map style" aria-label="Choose map style" aria-expanded="false">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"></path>
+            <path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"></path>
+            <path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"></path>
+          </svg>
+        </button>
+        <div id="layers-panel" class="layers-panel" role="menu" aria-label="Map style" hidden>
+          <p class="layers-panel-title">Map style</p>
+          <button class="layer-option" data-style="voyager" type="button" role="menuitemradio" aria-checked="true">
+            <span class="layer-swatch layer-swatch--voyager" aria-hidden="true"></span>
+            <span class="layer-info">
+              <span class="layer-name">Voyager</span>
+              <span class="layer-desc">Colourful &amp; modern</span>
+            </span>
+            <svg class="icon layer-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>
+          </button>
+          <button class="layer-option" data-style="satellite" type="button" role="menuitemradio" aria-checked="false">
+            <span class="layer-swatch layer-swatch--satellite" aria-hidden="true"></span>
+            <span class="layer-info">
+              <span class="layer-name">Satellite</span>
+              <span class="layer-desc">Real-world imagery</span>
+            </span>
+            <svg class="icon layer-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>
+          </button>
+          <button class="layer-option" data-style="dark" type="button" role="menuitemradio" aria-checked="false">
+            <span class="layer-swatch layer-swatch--dark" aria-hidden="true"></span>
+            <span class="layer-info">
+              <span class="layer-name">Dark</span>
+              <span class="layer-desc">Sleek night mode</span>
+            </span>
+            <svg class="icon layer-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>
+          </button>
+          <button class="layer-option" data-style="nebula" type="button" role="menuitemradio" aria-checked="false">
+            <span class="layer-swatch layer-swatch--nebula" aria-hidden="true"></span>
+            <span class="layer-info">
+              <span class="layer-name">Nebula</span>
+              <span class="layer-desc">Purple night sky</span>
+            </span>
+            <svg class="icon layer-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>
+          </button>
+        </div>
+      </div>
+      <button id="btn-settings" class="action-btn" type="button" title="Settings" aria-label="Open settings" aria-haspopup="dialog">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"></path>
+        </svg>
+      </button>
+    </nav>
+  </header>
+
+  <!-- ========== Navigation / directions panel ========== -->
+  <aside id="directions" class="directions" aria-label="Directions" hidden>
+    <div class="directions-header">
+      <h2 class="directions-title">Directions</h2>
+      <button id="directions-close" class="directions-close" type="button" title="Close directions" aria-label="Close directions">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M18 6 6 18"></path>
+          <path d="m6 6 12 12"></path>
+        </svg>
+      </button>
+    </div>
+
+    <div class="dir-fields">
+      <div class="dir-field">
+        <div class="dir-input-wrap">
+          <span class="dir-dot dir-dot--start" aria-hidden="true"></span>
+          <input id="dir-start" type="text" placeholder="Choose start…" autocomplete="off" spellcheck="false" aria-label="Starting point" />
+        </div>
+        <button id="dir-use-me" class="dir-me" type="button" title="Use my current location as start" aria-label="Use my current location as start">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle>
+            <circle cx="12" cy="12" r="6"></circle>
+            <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"></circle>
+          </svg>
+        </button>
+      </div>
+
+      <div class="dir-swap">
+        <button id="dir-swap" type="button" title="Swap start and destination" aria-label="Swap start and destination">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M7 16V4"></path>
+            <path d="m3 8 4-4 4 4"></path>
+            <path d="M17 8v12"></path>
+            <path d="m13 16 4 4 4-4"></path>
+          </svg>
+        </button>
+      </div>
+
+      <div class="dir-field">
+        <div class="dir-input-wrap">
+          <span class="dir-dot dir-dot--end" aria-hidden="true"></span>
+          <input id="dir-end" type="text" placeholder="Choose destination…" autocomplete="off" spellcheck="false" aria-label="Destination" />
+        </div>
+      </div>
+    </div>
+
+    <div class="dir-actions">
+      <button id="btn-route" class="btn btn--primary" type="button">Navigate</button>
+      <button id="btn-clear-route" class="btn btn--ghost" type="button" hidden>Clear</button>
+    </div>
+
+    <p id="dir-error" class="dir-error" role="alert" hidden></p>
+
+    <div id="route-summary" class="route-summary" hidden>
+      <span id="route-time" class="route-time"></span>
+      <span id="route-distance" class="route-distance"></span>
+    </div>
+
+    <p class="directions-hint">Tip: click anywhere on the map to set your destination.</p>
+  </aside>
+
+  <!-- ========== Settings drawer ========== -->
+  <div id="settings-backdrop" class="settings-backdrop" hidden></div>
+  <aside id="settings" class="settings" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+    <header class="settings-header">
+      <h2 id="settings-title" class="settings-title">Settings</h2>
+      <button id="settings-close" class="settings-close" type="button" title="Close settings" aria-label="Close settings">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M18 6 6 18"></path>
+          <path d="m6 6 12 12"></path>
+        </svg>
+      </button>
+    </header>
+
+    <div class="settings-body">
+      <section class="settings-section">
+        <h3>
+          <svg class="icon section-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle>
+            <path d="M2 12h20"></path>
+            <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+          </svg>
+          <span class="section-label">Language</span>
+        </h3>
+        <button id="settings-lang-btn" class="settings-lang-btn" type="button" aria-expanded="false">
+          <span id="settings-lang-current">English 🇬🇧</span>
+          <svg class="icon chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+        </button>
+        <div id="settings-lang-list" class="settings-lang-list" hidden>
+          <div class="settings-lang-filter">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
+            <input id="settings-lang-search" type="text" placeholder="Search languages…" autocomplete="off" spellcheck="false" aria-label="Search languages" />
+          </div>
+          <ul id="settings-lang-options" class="settings-lang-options" role="listbox" aria-label="Languages"></ul>
+        </div>
+      </section>
+
+      <section class="settings-section">
+        <h3>
+          <svg class="icon section-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"></path>
+            <path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"></path>
+            <path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"></path>
+          </svg>
+          <span class="section-label">Map style</span>
+        </h3>
+        <div id="settings-styles" class="settings-styles"></div>
+      </section>
+
+      <section class="settings-section">
+        <h3>
+          <svg class="icon section-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 21v-7"></path>
+            <path d="M4 10V3"></path>
+            <path d="M12 21v-9"></path>
+            <path d="M12 8V3"></path>
+            <path d="M20 21v-5"></path>
+            <path d="M20 12V3"></path>
+            <path d="M2 14h4"></path>
+            <path d="M10 8h4"></path>
+            <path d="M18 16h4"></path>
+          </svg>
+          <span class="section-label">Preferences</span>
+        </h3>
+        <label class="setting-row">
+          <span class="setting-label">Remember my markers</span>
+          <input type="checkbox" id="set-persist-markers" class="switch-input" checked />
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+        <label class="setting-row">
+          <span class="setting-label">Reduce motion</span>
+          <input type="checkbox" id="set-reduce-motion" class="switch-input" />
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+      </section>
+
+      <section class="settings-section">
+        <h3>
+          <svg class="icon section-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+            <path d="M3 5v14a9 3 0 0 0 18 0V5"></path>
+            <path d="M3 12a9 3 0 0 0 18 0"></path>
+          </svg>
+          <span class="section-label">Data</span>
+        </h3>
+        <button id="settings-clear" class="btn btn--danger" type="button">Clear saved data</button>
+      </section>
+
+      <section class="settings-section settings-about">
+        <h3>
+          <svg class="icon section-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle>
+            <path d="M12 16v-4"></path>
+            <path d="M12 8h.01"></path>
+          </svg>
+          <span class="section-label">About</span>
+        </h3>
+        <p>MAPVION v1.1.0 — explore the world, one place at a time.</p>
+        <p>Built with Leaflet, OpenStreetMap, OSRM &amp; Nominatim.</p>
+        <p>Open source under the MIT license — free for everyone, forever.</p>
+      </section>
+    </div>
+  </aside>
+
+  <!-- ========== The interactive map ========== -->
+  <main id="map" aria-label="Interactive map"></main>
+
+  <!-- ========== Animated splash (intro) ========== -->
+  <div id="loading" class="loading" aria-live="polite">
+    <div class="splash-bg" aria-hidden="true">
+      <span class="splash-blob splash-blob--1"></span>
+      <span class="splash-blob splash-blob--2"></span>
+      <span class="splash-blob splash-blob--3"></span>
+    </div>
+    <div class="splash-logo" aria-hidden="true">
+      <span class="splash-ring"></span>
+      <img class="loading-logo" src="assets/logo/mapvion-logo.svg" alt="MAPVION logo" width="72" height="72" />
+    </div>
+    <span class="loading-text">MAPVION</span>
+    <span id="loading-welcome" class="loading-welcome" hidden></span>
+    <span class="loading-sub"><span class="loading-sub-text">Loading the world</span><span class="dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span></span>
+    <div class="loading-bar" aria-hidden="true"><span></span></div>
+  </div>
+
+  <!-- ========== Add-marker dialog ========== -->
+  <div id="marker-modal" class="modal-backdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="marker-modal-title">
+      <h2 id="marker-modal-title" class="modal-title">Add marker</h2>
+      <p class="modal-subtitle">Name this place — or leave it blank for a default name.</p>
+      <input id="marker-name" class="modal-input" type="text" placeholder="e.g. Sunset viewpoint" maxlength="60" aria-label="Marker name" />
+      <p id="marker-modal-coords" class="modal-coords"></p>
+      <div class="modal-actions">
+        <button id="marker-cancel" class="btn btn--ghost" type="button">Cancel</button>
+        <button id="marker-save" class="btn btn--primary" type="button">Add marker</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== Notifications (toasts) ========== -->
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <!-- Leaflet: the map engine -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <!-- MAPVION UI translations -->
+  <script src="i18n.js"></script>
+  <!-- MAPVION app code -->
+  <script src="script.js"></script>
+</body>
+</html>
